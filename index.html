@@ -10,7 +10,1766 @@
   </style>
 </head>
 <body>
-  <iframe id="https://script.google.com/macros/s/AKfycbx_v4zELykypesebbMUMGxdk22xsogriQUuP1IcdKNyGTaaSPI2bTxkH8URM_swYY8Oaw/exec"></iframe>
+  <iframe id="<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kasir Pastea - Homemade Fresh & Natural POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Pacifico&display=swap" rel="stylesheet" />
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .font-brand { font-family: 'Pacifico', 'Brush Script MT', cursive; }
+    @media print {
+      body * { visibility: hidden; }
+      #printable-receipt, #printable-receipt * { visibility: visible; }
+      #printable-receipt { position: absolute; left: 0; top: 0; width: 57mm; background: white !important; padding: 6px; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+  <div id="root"></div>
+
+  <script type="text/babel" id="app-jsx">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // --- HELPER FUNCTIONS ---
+    const formatRp = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(Number(n) || 0);
+    const todayISO = () => new Date().toISOString().slice(0, 10);
+    const nowTime = () => new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const uid = (p = 'ID') => `${p}-${Date.now().toString(36).toUpperCase().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`;
+
+    const calcTieredDiscount = (price, discStr) => {
+      if (!discStr) return { finalPrice: price, discountAmount: 0 };
+      const parts = String(discStr).split('+').map(x => parseFloat(x.replace('%', '').trim())).filter(n => !isNaN(n) && n > 0 && n <= 100);
+      let res = price;
+      parts.forEach(p => { res = res * (1 - p / 100); });
+      return { finalPrice: Math.round(res), discountAmount: Math.round(price - res) };
+    };
+
+    const BG_THEMES = [
+      { id: 'cool', name: 'Soft Cool (Default)', class: 'bg-slate-100', preview: 'bg-slate-100' },
+      { id: 'indigo', name: 'Indigo Mist', class: 'bg-gradient-to-br from-indigo-50 via-slate-50 to-blue-50', preview: 'bg-gradient-to-br from-indigo-100 to-blue-100' },
+      { id: 'emerald', name: 'Emerald Breeze', class: 'bg-gradient-to-br from-emerald-50 via-slate-50 to-teal-50', preview: 'bg-gradient-to-br from-emerald-100 to-teal-100' },
+      { id: 'sunset', name: 'Warm Sunset', class: 'bg-gradient-to-br from-amber-50 via-orange-50/40 to-rose-50/60', preview: 'bg-gradient-to-br from-amber-100 to-rose-100' },
+      { id: 'sky', name: 'Clean Sky', class: 'bg-gradient-to-br from-sky-50 via-white to-cyan-50', preview: 'bg-gradient-to-br from-sky-100 to-cyan-100' },
+    ];
+
+    function PasTeaLogo({ size = 'w-12 h-12', plain = false }) {
+      if (plain) {
+        return (
+          <span className="font-brand text-[#0B532F] text-4xl sm:text-[42px] leading-none -rotate-3 select-none inline-block">
+            PasTea
+          </span>
+        );
+      }
+      return (
+        <div className={`${size} rounded-full bg-[#FBFDF7] border-2 border-[#0B532F] flex flex-col items-center justify-center shadow-md shrink-0 select-none overflow-hidden`}>
+          <span className="text-[6px] font-extrabold text-[#4D8B31] tracking-wider leading-none">FRESH &amp; NATURAL</span>
+          <span className="font-brand text-[#0B532F] text-base sm:text-lg leading-tight -rotate-3">PasTea</span>
+        </div>
+      );
+    }
+
+    const INITIAL_DB = {
+      users: [
+        { id: 'U1', username: 'admin', password: '123', name: 'MUHAMMAD NASORUDDIN', role: 'Admin' },
+        { id: 'U2', username: 'kasir', password: '123', name: 'Kasir PasTea', role: 'Kasir' },
+      ],
+      products: [
+        { id: 'P1', kode: '899001', nama: 'PasTea Original Tea', kategori: 'Teh', stok: 50, limitStok: 10, hargaBeli: 3000, hargaJual: 6000, diskon: '', hargaBertingkat: [{ minQty: 10, harga: 5500 }], foto: 'https://placehold.co/300x300/0B532F/FFFFFF?text=Original+Tea' },
+        { id: 'P2', kode: '899002', nama: 'PasTea Lemon Tea', kategori: 'Teh', stok: 40, limitStok: 10, hargaBeli: 4000, hargaJual: 8000, diskon: '', hargaBertingkat: [{ minQty: 10, harga: 7000 }], foto: 'https://placehold.co/300x300/1E7B34/FFFFFF?text=Lemon+Tea' },
+        { id: 'P3', kode: '899003', nama: 'PasTea Milk Tea', kategori: 'Milk Tea', stok: 35, limitStok: 10, hargaBeli: 5000, hargaJual: 10000, diskon: '', hargaBertingkat: [{ minQty: 6, harga: 9000 }], foto: 'https://placehold.co/300x300/4D8B31/FFFFFF?text=Milk+Tea' },
+        { id: 'P4', kode: '899004', nama: 'PasTea Matcha Latte', kategori: 'Latte', stok: 8, limitStok: 10, hargaBeli: 7000, hargaJual: 14000, diskon: '', hargaBertingkat: [{ minQty: 5, harga: 12500 }], foto: 'https://placehold.co/300x300/15803D/FFFFFF?text=Matcha+Latte' },
+        { id: 'P5', kode: '899005', nama: 'PasTea Thai Tea', kategori: 'Milk Tea', stok: 28, limitStok: 10, hargaBeli: 5500, hargaJual: 11000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/047857/FFFFFF?text=Thai+Tea' },
+        { id: 'P6', kode: '899006', nama: 'PasTea Lychee Tea', kategori: 'Teh', stok: 0, limitStok: 10, hargaBeli: 4500, hargaJual: 9000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/065F46/FFFFFF?text=Lychee+Tea' },
+        { id: 'P7', kode: '899007', nama: 'Pizza Basic (Sosis, Beef, Keju)', kategori: 'Pizza', stok: 20, limitStok: 5, hargaBeli: 15000, hargaJual: 25000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/B45309/FFFFFF?text=Pizza+Basic' },
+        { id: 'P8', kode: '899008', nama: 'Pizza Ayam - Full Ayam', kategori: 'Pizza', stok: 20, limitStok: 5, hargaBeli: 18000, hargaJual: 30000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/C2410C/FFFFFF?text=Full+Ayam' },
+        { id: 'P9', kode: '899009', nama: 'Pizza Ayam - Mix Sosis', kategori: 'Pizza', stok: 20, limitStok: 5, hargaBeli: 16000, hargaJual: 27000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/EA580C/FFFFFF?text=Ayam+Mix+Sosis' },
+        { id: 'P10', kode: '899010', nama: 'Pizza Ayam - Ayam Mozarella', kategori: 'Pizza', stok: 20, limitStok: 5, hargaBeli: 22000, hargaJual: 35000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/D97706/FFFFFF?text=Ayam+Mozarella' },
+        { id: 'P11', kode: '899011', nama: 'Pizza Peperoni - Full Peperoni', kategori: 'Pizza', stok: 20, limitStok: 5, hargaBeli: 22000, hargaJual: 35000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/991B1B/FFFFFF?text=Full+Peperoni' },
+        { id: 'P12', kode: '899012', nama: 'Pizza Peperoni - Mix Sosis', kategori: 'Pizza', stok: 20, limitStok: 5, hargaBeli: 18000, hargaJual: 30000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/B91C1C/FFFFFF?text=Peperoni+Mix+Sosis' },
+        { id: 'P13', kode: '899013', nama: 'Pizza Peperoni - Mozarella', kategori: 'Pizza', stok: 20, limitStok: 5, hargaBeli: 25000, hargaJual: 40000, diskon: '', hargaBertingkat: [], foto: 'https://placehold.co/300x300/DC2626/FFFFFF?text=Peperoni+Mozarella' },
+      ],
+      cashAccounts: [
+        { id: 'K1', nama: 'Kas Toko (Laci)', tipe: 'Tunai', saldo: 1250000 },
+        { id: 'K2', nama: 'Bank BCA', tipe: 'Bank', saldo: 5400000 },
+      ],
+      sales: [
+        {
+          id: 'TRX-INIT-01', tanggal: todayISO(), jam: '09:30',
+          mode: 'Umum', customer: 'Pelanggan Umum', operator: 'MUHAMMAD NASORUDDIN',
+          paymentMethod: 'Tunai', status: 'Lunas', subtotal: 24000, discountTotal: 0, grandTotal: 24000, laba: 12000, paid: 30000, change: 6000, synced: true,
+          items: [
+            { productId: 'P1', nama: 'PasTea Original Tea', qty: 2, harga: 6000, diskon: '', subtotal: 12000, hargaBeli: 3000 },
+            { productId: 'P2', nama: 'PasTea Lemon Tea', qty: 1, harga: 8000, diskon: '', subtotal: 8000, hargaBeli: 4000 },
+          ],
+        },
+      ],
+      onlineOrders: [
+        { id: 'ORD-01', tanggal: todayISO(), pelanggan: 'Rina', telp: '08123456789', productId: 'P2', produk: 'PasTea Lemon Tea', qty: 2, total: 16000, metodeBayar: 'COD', opsiPengiriman: 'Diantar', alamat: 'Jl. Panglima Sudirman', status: 'Menunggu' }
+      ],
+      expenses: [
+        { id: 'EXP-1', tanggal: todayISO(), ket: 'Es Batu & Cup Tambahan', nominal: 35000, kasId: 'K1' }
+      ],
+      cashHistory: [{ id: 'CH-1', tanggal: todayISO(), jenis: 'Debet', ket: 'Modal Kas Awal', nominal: 1250000 }],
+      settings: {
+        storeName: 'KASIR PASTEA',
+        storeAddress: 'Pasuruan, Jawa Timur',
+        storePhone: '0812-3456-7890',
+        footer: 'Terima kasih telah memesan PasTea!\nHomemade • Fresh & Natural',
+        profitMethod: 'Average',
+        nullStockProtection: 'Lock',
+        bgTheme: 'cool',
+      },
+      activeSession: null,
+    };
+
+    const STORAGE_KEY = 'kasir_pastea_html_restored_v1';
+
+    function App() {
+      const [db, setDb] = useState(() => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const users = (parsed.users || INITIAL_DB.users).map(u => u.username === 'admin' ? { ...u, name: 'MUHAMMAD NASORUDDIN' } : u);
+            const settings = {
+              ...INITIAL_DB.settings,
+              ...(parsed.settings || {}),
+              storeAddress: (parsed.settings?.storeAddress || '').replace(/Probolinggo/gi, 'Pasuruan') || 'Pasuruan, Jawa Timur',
+            };
+            const existingIds = new Set((parsed.products || []).map(p => p.id));
+            const mergedProducts = [
+              ...(parsed.products || []),
+              ...INITIAL_DB.products.filter(p => !existingIds.has(p.id)),
+            ];
+            return { ...INITIAL_DB, ...parsed, users, settings, products: mergedProducts };
+          }
+        } catch (e) {}
+        return INITIAL_DB;
+      });
+
+      useEffect(() => {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+      }, [db]);
+
+      const [currentUser, setCurrentUser] = useState(null);
+      const [activeMenu, setActiveMenu] = useState('dashboard');
+      const [sidebarOpen, setSidebarOpen] = useState(true);
+      const [mobileOpen, setMobileOpen] = useState(false);
+      const [isOnline, setIsOnline] = useState(true);
+      const [toast, setToast] = useState(null);
+      const [clock, setClock] = useState(nowTime());
+      const [printData, setPrintData] = useState(null);
+      const [posPreloadOrder, setPosPreloadOrder] = useState(null);
+
+      useEffect(() => {
+        const t = setInterval(() => setClock(nowTime()), 1000);
+        return () => clearInterval(t);
+      }, []);
+
+      const showToast = (msg, type = 'success') => {
+        setToast({ msg, type });
+        setTimeout(() => setToast(null), 3000);
+      };
+
+      const pendingOrdersCount = useMemo(
+        () => (db.onlineOrders || []).filter(o => o.status === 'Menunggu').length,
+        [db.onlineOrders]
+      );
+
+      const handleLogin = (user) => {
+        setCurrentUser(user);
+        setActiveMenu(user.role === 'Kasir' ? 'pos' : 'dashboard');
+        setDb(prev => ({
+          ...prev,
+          activeSession: { user: user.name, role: user.role, kasAwal: prev.activeSession?.kasAwal || 0, kasAwalSet: prev.activeSession?.kasAwalSet || false, totalJual: 0 }
+        }));
+        showToast(`Selamat datang, ${user.name}!`);
+      };
+
+      const handleSetKasAwal = (val) => {
+        const nom = Math.max(0, Number(val) || 0);
+        setDb(prev => ({
+          ...prev,
+          activeSession: { ...(prev.activeSession || {}), kasAwal: nom, kasAwalSet: true },
+          cashHistory: [{ id: uid('CH'), tanggal: todayISO(), jenis: 'Debet', ket: 'Input Kas Laci Awal', nominal: nom }, ...(prev.cashHistory || [])]
+        }));
+        showToast(`Kas Laci Awal disimpan: ${formatRp(nom)}`);
+      };
+
+      if (!currentUser) {
+        return <LoginView db={db} setDb={setDb} onLogin={handleLogin} />;
+      }
+
+      const menus = [
+        { id: 'dashboard', label: 'Beranda', icon: '', roles: ['Admin', 'Kasir'] },
+        { id: 'pos', label: 'Kasir (POS)', icon: '', roles: ['Admin', 'Kasir'] },
+        { id: 'orders', label: 'Pesanan', icon: '', badge: pendingOrdersCount, roles: ['Admin', 'Kasir'] },
+        { id: 'products', label: 'Data Barang', icon: '', roles: ['Admin'] },
+        { id: 'reports', label: 'Laporan', icon: '', roles: ['Admin'] },
+        { id: 'settings', label: 'Pengaturan', icon: '', roles: ['Admin'] },
+      ].filter(m => m.roles.includes(currentUser.role));
+
+      return (
+        <div className="min-h-screen flex bg-[#F8FAFC] text-slate-800">
+          {toast && (
+            <div className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-xl shadow-xl text-white text-xs font-bold ${toast.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'}`}>
+              {toast.msg}
+            </div>
+          )}
+
+          {/* SIDEBAR DESKTOP */}
+          <aside className={`hidden lg:flex flex-col bg-[#0B532F] text-white transition-all duration-300 shrink-0 shadow-xl ${sidebarOpen ? 'w-64' : 'w-20'}`}>
+            <div className="h-20 px-4 flex items-center justify-between">
+              {sidebarOpen && (
+                <div className="flex items-center gap-3">
+                  <PasTeaLogo size="w-11 h-11" />
+                  <div>
+                    <h1 className="font-bold text-base leading-tight">Kasir Pastea</h1>
+                    <p className="text-[11px] text-emerald-100/90">Fresh &amp; Natural POS</p>
+                  </div>
+                </div>
+              )}
+              <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1.5 rounded-lg hover:bg-white/10 text-emerald-100 text-xs font-bold">
+                {sidebarOpen ? '' : '▶'}
+              </button>
+            </div>
+            <nav className="flex-1 px-3 py-2 space-y-1.5">
+              {menus.map(m => (
+                <button
+                  key={m.id}
+                  onClick={() => setActiveMenu(m.id)}
+                  className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-semibold transition-all ${
+                    activeMenu === m.id
+                      ? 'bg-[#10B981] text-white shadow-sm'
+                      : 'text-emerald-50 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <span className="truncate">{m.label}</span>
+                  {sidebarOpen && m.badge > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-extrabold">{m.badge}</span>
+                  )}
+                </button>
+              ))}
+            </nav>
+            <div className="p-3">
+              <button onClick={() => setCurrentUser(null)} className="w-full py-2.5 px-3 rounded-2xl bg-[#E14D67] hover:bg-rose-600 text-white text-xs font-bold transition shadow-sm truncate">
+                Keluar ({currentUser.name})
+              </button>
+            </div>
+          </aside>
+
+          {/* MOBILE DRAWER */}
+          {mobileOpen && (
+            <div className="fixed inset-0 z-50 lg:hidden flex">
+              <div className="fixed inset-0 bg-slate-900/60" onClick={() => setMobileOpen(false)} />
+              <div className="relative w-64 bg-[#0B532F] text-white h-full flex flex-col p-3 space-y-2 shadow-2xl">
+                <div className="flex items-center justify-between pb-3 border-b border-white/15">
+                  <div className="flex items-center gap-2"><PasTeaLogo size="w-9 h-9" /><span className="font-bold text-sm">Kasir Pastea</span></div>
+                  <button onClick={() => setMobileOpen(false)} className="text-emerald-100 font-bold px-2">✕</button>
+                </div>
+                {menus.map(m => (
+                  <button key={m.id} onClick={() => { setActiveMenu(m.id); setMobileOpen(false); }} className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-sm font-semibold ${activeMenu === m.id ? 'bg-[#10B981] text-white' : 'hover:bg-white/10'}`}>
+                    <span>{m.label}</span>
+                    {m.badge > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-bold">{m.badge}</span>}
+                  </button>
+                ))}
+                <button onClick={() => setCurrentUser(null)} className="mt-auto w-full py-2.5 rounded-xl bg-[#E14D67] text-white text-xs font-bold">Keluar ({currentUser.name})</button>
+              </div>
+            </div>
+          )}
+
+          {/* MAIN CONTENT */}
+          <div className="flex-1 flex flex-col min-w-0">
+            <header className="h-14 sm:h-16 bg-white border-b border-slate-200 px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2 sticky top-0 z-30">
+              <div className="flex items-center gap-2 min-w-0">
+                <button onClick={() => setMobileOpen(true)} className="lg:hidden px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-bold whitespace-nowrap shrink-0">☰ Menu</button>
+                <h2 className="font-bold text-slate-800 text-sm sm:text-base truncate">{menus.find(m => m.id === activeMenu)?.label || activeMenu}</h2>
+              </div>
+
+              <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+                {pendingOrdersCount > 0 && (
+                  <button onClick={() => setActiveMenu('orders')} className="px-2 sm:px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] sm:text-xs font-bold hover:bg-amber-200 whitespace-nowrap">
+                    Pesanan ({pendingOrdersCount})
+                  </button>
+                )}
+                <button onClick={() => setIsOnline(v => !v)} className={`px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                  {isOnline ? '● Online' : '● Offline'}
+                </button>
+                <span className="text-[11px] sm:text-xs font-bold text-slate-700 hidden xs:inline">{currentUser.role}</span>
+              </div>
+            </header>
+
+            <main className="flex-1 p-3.5 sm:p-5 lg:p-8 pb-24 lg:pb-8 overflow-x-hidden">
+              {activeMenu === 'dashboard' && <DashboardView db={db} setActiveMenu={setActiveMenu} onSetKasAwal={handleSetKasAwal} pendingOrdersCount={pendingOrdersCount} />}
+              {activeMenu === 'pos' && (
+                <POSView
+                  db={db}
+                  setDb={setDb}
+                  currentUser={currentUser}
+                  showToast={showToast}
+                  onPrint={setPrintData}
+                  preloadOrder={posPreloadOrder}
+                  onClearPreload={() => setPosPreloadOrder(null)}
+                />
+              )}
+              {activeMenu === 'orders' && (
+                <OrdersView
+                  db={db}
+                  setDb={setDb}
+                  showToast={showToast}
+                  onProcessToPOS={(order) => {
+                    setPosPreloadOrder(order);
+                    setActiveMenu('pos');
+                  }}
+                />
+              )}
+              {activeMenu === 'products' && <ProductsView db={db} setDb={setDb} showToast={showToast} />}
+              {activeMenu === 'reports' && <ReportsView db={db} setDb={setDb} showToast={showToast} onPrint={setPrintData} />}
+              {activeMenu === 'settings' && <SettingsView db={db} setDb={setDb} showToast={showToast} />}
+            </main>
+
+            {/* MOBILE BOTTOM NAVIGATION */}
+            <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex items-center justify-around h-16 z-30 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] px-1">
+              {[
+                { id: 'dashboard', label: 'Beranda' },
+                { id: 'pos', label: 'Kasir' },
+                { id: 'orders', label: 'Pesanan' },
+                { id: 'products', label: 'Barang' },
+                { id: 'reports', label: 'Laporan' },
+              ].filter(nav => menus.some(m => m.id === nav.id)).map(nav => (
+                <button
+                  key={nav.id}
+                  onClick={() => setActiveMenu(nav.id)}
+                  className={`flex-1 h-full text-[11px] font-bold truncate ${activeMenu === nav.id ? 'text-[#0B532F]' : 'text-slate-500'}`}
+                >
+                  {nav.label}
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {printData && (
+            <PrintModal sale={printData} settings={db.settings} onClose={() => setPrintData(null)} />
+          )}
+        </div>
+      );
+    }
+
+    function LoginView({ db, setDb, onLogin }) {
+      const [username, setUsername] = useState('admin');
+      const [password, setPassword] = useState('');
+      const [err, setErr] = useState('');
+      const [showModal, setShowModal] = useState(null);
+      const [orderStep, setOrderStep] = useState(1);
+      const [orderForm, setOrderForm] = useState({
+        pelanggan: '',
+        telp: '',
+        productId: db.products[0]?.id || '',
+        qty: 1,
+        metodeBayar: 'COD',
+        opsiPengiriman: 'Ambil di Toko',
+        alamat: '',
+      });
+      const [orderItems, setOrderItems] = useState([]);
+
+      const addOrderItem = (prodId, qtyToAdd = 1) => {
+        const prod = db.products.find(p => p.id === prodId);
+        if (!prod || prod.stok <= 0) return;
+        const addQty = Math.max(1, Number(qtyToAdd) || 1);
+        setOrderItems(prev => {
+          const exist = prev.find(x => x.productId === prod.id);
+          if (exist) {
+            return prev.map(x => x.productId === prod.id ? { ...x, qty: x.qty + addQty } : x);
+          }
+          return [...prev, { productId: prod.id, nama: prod.nama, harga: prod.hargaJual, qty: addQty }];
+        });
+      };
+
+      const updateOrderItemQty = (prodId, newQty) => {
+        const q = Math.max(1, Number(newQty) || 1);
+        setOrderItems(prev => prev.map(x => x.productId === prodId ? { ...x, qty: q } : x));
+      };
+
+      const removeOrderItem = (prodId) => {
+        setOrderItems(prev => prev.filter(x => x.productId !== prodId));
+      };
+
+      const orderTotal = orderItems.reduce((a, it) => a + it.harga * it.qty, 0);
+
+      const submitLogin = (e) => {
+        e.preventDefault();
+        const user = (db.users || []).find(
+          u => u.username.toLowerCase() === username.trim().toLowerCase() && u.password === password
+        );
+        if (!user) {
+          setErr('Username atau password salah!');
+          return;
+        }
+        setErr('');
+        onLogin(user);
+      };
+
+      const submitOrder = (e) => {
+        e.preventDefault();
+        if (orderItems.length === 0) return;
+        const totalQty = orderItems.reduce((a, it) => a + it.qty, 0);
+        const summaryProduk = orderItems.map(it => `${it.nama} (x${it.qty})`).join(', ');
+        const newOrder = {
+          id: uid('ORD'),
+          tanggal: todayISO(),
+          pelanggan: orderForm.pelanggan,
+          telp: orderForm.telp,
+          productId: orderItems[0].productId,
+          produk: summaryProduk,
+          qty: totalQty,
+          items: orderItems,
+          total: orderTotal,
+          metodeBayar: orderForm.metodeBayar,
+          opsiPengiriman: orderForm.opsiPengiriman,
+          alamat: orderForm.alamat,
+          status: 'Menunggu'
+        };
+        setDb(prev => ({ ...prev, onlineOrders: [newOrder, ...(prev.onlineOrders || [])] }));
+        setShowModal(null);
+        setOrderStep(1);
+        setOrderItems([]);
+        setOrderForm({ pelanggan: '', telp: '', productId: db.products[0]?.id || '', qty: 1, metodeBayar: 'COD', opsiPengiriman: 'Ambil di Toko', alamat: '' });
+      };
+
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#0B532F] via-emerald-900 to-[#1E1B4B]">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-8">
+            <div className="flex flex-col items-center mb-7">
+              <PasTeaLogo plain={true} />
+              <h1 className="text-2xl font-extrabold text-slate-800 mt-4">Kasir Pastea</h1>
+              <p className="text-xs text-emerald-700 font-semibold mt-0.5">Homemade • Fresh &amp; Natural POS</p>
+            </div>
+
+            <form onSubmit={submitLogin} className="space-y-4">
+              {err && <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold">{err}</div>}
+              <div>
+                <label className="block text-xs font-bold mb-1.5 text-slate-700">Username</label>
+                <input value={username} onChange={e => setUsername(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" required />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1.5 text-slate-700">Password</label>
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Masukkan password..." className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" required />
+              </div>
+              <button type="submit" className="w-full py-3 rounded-xl bg-[#0B532F] hover:bg-emerald-900 text-white font-bold text-sm shadow-lg transition">Masuk Sekarang</button>
+            </form>
+
+            <div className="mt-5 pt-4 border-t border-slate-100">
+              <button onClick={() => setShowModal('katalog')} className="w-full py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#0B532F] text-xs font-bold hover:bg-emerald-100 transition">
+                Katalog &amp; Pesan Online (COD / Transfer)
+              </button>
+            </div>
+          </div>
+
+          {showModal === 'katalog' && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-3xl w-full p-5 max-h-[85vh] overflow-y-auto">
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="font-bold text-base">Katalog Produk PasTea</h2>
+                  <div className="flex gap-2">
+                    <button onClick={() => { setShowModal('order'); setOrderStep(1); }} className="px-3 py-1.5 rounded-lg bg-[#0B532F] text-white text-xs font-bold">
+                      Keranjang ({orderItems.reduce((a, b) => a + b.qty, 0)})
+                    </button>
+                    <button onClick={() => setShowModal(null)} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold">Tutup</button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {db.products.map(p => (
+                    <div key={p.id} className="rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-xs flex flex-col">
+                      <div className="relative">
+                        <img src={p.foto} alt={p.nama} className="w-full h-36 object-cover" />
+                        <span className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold shadow-xs ${p.stok <= 0 ? 'bg-rose-600 text-white' : 'bg-white/95 text-[#0B532F]'}`}>
+                          {p.stok <= 0 ? 'Habis' : `Stok: ${p.stok}`}
+                        </span>
+                      </div>
+                      <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                        <div>
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold mb-1">{p.kategori}</span>
+                          <h3 className="font-bold text-slate-800 text-sm leading-snug">{p.nama}</h3>
+                          <p className="font-extrabold text-[#0B532F] text-sm mt-1">{formatRp(p.hargaJual)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={p.stok <= 0}
+                          onClick={() => addOrderItem(p.id, 1)}
+                          className={`w-full py-2 rounded-xl text-xs font-bold transition ${p.stok <= 0 ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-[#0B532F] hover:bg-emerald-900 text-white shadow-sm'}`}
+                        >
+                          {p.stok <= 0 ? 'Stok Habis' : '+ Keranjang'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showModal === 'order' && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-md w-full p-5 max-h-[90vh] overflow-y-auto">
+                <div className="flex justify-between items-center mb-3">
+                  <h2 className="font-bold text-base">Pemesanan Online ({orderStep}/2)</h2>
+                  <button onClick={() => setShowModal(null)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold">Tutup</button>
+                </div>
+                <form onSubmit={submitOrder} className="space-y-3 text-xs">
+                  {orderStep === 1 ? (
+                    <>
+                      <input required placeholder="Nama Pemesan" value={orderForm.pelanggan} onChange={e => setOrderForm({ ...orderForm, pelanggan: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border" />
+                      <input required placeholder="No. WhatsApp" value={orderForm.telp} onChange={e => setOrderForm({ ...orderForm, telp: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border" />
+
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                        {orderItems.length === 0 ? (
+                          <div className="text-center py-3 space-y-2">
+                            <p className="text-slate-500">Keranjang pesanan masih kosong.</p>
+                            <button type="button" onClick={() => setShowModal('katalog')} className="px-4 py-2 rounded-xl bg-[#0B532F] text-white font-bold">
+                              + Tambah Produk
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {orderItems.map(it => (
+                              <div key={it.productId} className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="font-bold text-slate-800 text-xs truncate">{it.nama}</p>
+                                  <p className="text-xs text-[#0B532F] font-extrabold shrink-0">{formatRp(it.harga * it.qty)}</p>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1">
+                                    <button type="button" onClick={() => updateOrderItemQty(it.productId, it.qty - 1)} className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-sm flex items-center justify-center">−</button>
+                                    <input type="number" min="1" value={it.qty} onChange={e => updateOrderItemQty(it.productId, e.target.value)} className="w-10 h-7 px-1 border rounded-lg text-center font-bold bg-white" />
+                                    <button type="button" onClick={() => updateOrderItemQty(it.productId, it.qty + 1)} className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-sm flex items-center justify-center">+</button>
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <button type="button" onClick={() => setShowModal('katalog')} className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-[#0B532F] font-bold hover:bg-emerald-100">Tambah</button>
+                                    <button type="button" onClick={() => removeOrderItem(it.productId)} className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 font-bold hover:bg-rose-100">Hapus</button>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                            <button type="button" onClick={() => setShowModal('katalog')} className="w-full py-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/50 text-[#0B532F] font-bold hover:bg-emerald-50">
+                              + Tambah Menu Lain
+                            </button>
+                            <div className="flex justify-between font-extrabold text-sm pt-2 border-t border-slate-200 text-slate-800">
+                              <span>Total Pesanan</span>
+                              <span className="text-[#0B532F]">{formatRp(orderTotal)}</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <button type="button" onClick={() => { if (orderForm.pelanggan && orderForm.telp && orderItems.length > 0) setOrderStep(2); }} className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold">Lanjut ke Pembayaran</button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex justify-between font-bold text-[#0B532F]">
+                        <span>{orderItems.length} Menu ({orderItems.reduce((a, b) => a + b.qty, 0)} Item)</span>
+                        <span>{formatRp(orderTotal)}</span>
+                      </div>
+                      <select value={orderForm.metodeBayar} onChange={e => setOrderForm({ ...orderForm, metodeBayar: e.target.value })} className="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
+                        <option value="COD">COD (Bayar di Tempat)</option>
+                        <option value="Transfer">Transfer Bank</option>
+                      </select>
+                      <select value={orderForm.opsiPengiriman} onChange={e => setOrderForm({ ...orderForm, opsiPengiriman: e.target.value })} className="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
+                        <option value="Ambil di Toko">Ambil di Toko</option>
+                        <option value="Diantar">Diantar Kurir</option>
+                      </select>
+                      {orderForm.opsiPengiriman === 'Diantar' && (
+                        <input required placeholder="Alamat Pengantaran" value={orderForm.alamat} onChange={e => setOrderForm({ ...orderForm, alamat: e.target.value })} className="w-full px-3 py-2 rounded-xl border" />
+                      )}
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setOrderStep(1)} className="px-4 py-2.5 rounded-xl bg-slate-100 font-bold">Kembali</button>
+                        <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#0B532F] text-white font-bold">Kirim Pesanan</button>
+                      </div>
+                    </>
+                  )}
+                </form>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function DashboardView({ db, setActiveMenu, onSetKasAwal, pendingOrdersCount }) {
+      const [kasInput, setKasInput] = useState(db.activeSession?.kasAwal || '500000');
+      const todaySales = db.sales.filter(s => s.tanggal === todayISO());
+      const omsetToday = todaySales.reduce((a, b) => a + b.grandTotal, 0);
+      const totalKas = (db.cashAccounts || []).reduce((a, b) => a + b.saldo, 0);
+      const kasAwal = db.activeSession?.kasAwal || 0;
+      const kasAkhir = kasAwal + omsetToday;
+
+      return (
+        <div className="space-y-4 sm:space-y-6">
+          {/* Shift / Kas Awal Banner */}
+          <div className="bg-white px-4 sm:px-5 py-4 rounded-2xl border border-emerald-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-slate-800">Input Kas Laci Awal Shift</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Kas Awal: <b className="text-[#0B532F]">{formatRp(kasAwal)}</b> • Estimasi Kas Akhir: <b className="text-slate-700">{formatRp(kasAkhir)}</b>
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input type="number" value={kasInput} onChange={e => setKasInput(e.target.value)} placeholder="500000" className="w-36 sm:w-44 px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button onClick={() => onSetKasAwal(kasInput)} className="px-4 py-2 rounded-xl bg-[#059669] hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">Simpan</button>
+            </div>
+          </div>
+
+          {/* 4 KPI CARDS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-5">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p className="text-xs font-medium text-slate-500">Omset Hari Ini</p>
+              <h3 className="text-2xl font-extrabold text-[#0B532F] mt-2">{formatRp(omsetToday)}</h3>
+            </div>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p className="text-xs font-medium text-slate-500">Transaksi Hari Ini</p>
+              <h3 className="text-2xl font-extrabold text-slate-800 mt-2">{todaySales.length}</h3>
+            </div>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p className="text-xs font-medium text-slate-500">Total Produk</p>
+              <h3 className="text-2xl font-extrabold text-[#4F46E5] mt-2">{db.products.length}</h3>
+            </div>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p className="text-xs font-medium text-slate-500">Saldo Kas Laci</p>
+              <h3 className="text-2xl font-extrabold text-[#059669] mt-2">{formatRp(totalKas)}</h3>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => setActiveMenu('pos')} className="px-6 py-3 rounded-xl bg-[#0B532F] hover:bg-emerald-900 text-white font-bold text-sm shadow-md transition">
+              Buka Kasir (POS)
+            </button>
+            {pendingOrdersCount > 0 && (
+              <button onClick={() => setActiveMenu('orders')} className="px-5 py-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-sm transition">
+                Lihat Pesanan Baru ({pendingOrdersCount})
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function POSView({ db, setDb, currentUser, showToast, onPrint, preloadOrder, onClearPreload }) {
+      const [search, setSearch] = useState('');
+      const [mode] = useState('Umum');
+      const [cart, setCart] = useState([]);
+      const [paymentMethod, setPaymentMethod] = useState('Tunai');
+      const [paidAmount, setPaidAmount] = useState('');
+      const [activeOrderId, setActiveOrderId] = useState(null);
+      const searchInputRef = useRef(null);
+
+      useEffect(() => {
+        if (preloadOrder) {
+          if (preloadOrder.items && preloadOrder.items.length > 0) {
+            const loaded = preloadOrder.items
+              .map(it => {
+                const prod = (db.products || []).find(p => p.id === it.productId || p.nama === it.nama);
+                return prod ? { productId: prod.id, nama: prod.nama, qty: Number(it.qty) || 1, harga: prod.hargaJual, hargaBeli: prod.hargaBeli || 0, diskon: '' } : null;
+              })
+              .filter(Boolean);
+            if (loaded.length > 0) {
+              setCart(loaded);
+              setActiveOrderId(preloadOrder.id);
+              if (preloadOrder.metodeBayar) setPaymentMethod(preloadOrder.metodeBayar === 'COD' ? 'Tunai' : preloadOrder.metodeBayar);
+              showToast && showToast(`Pesanan ${preloadOrder.id} (${loaded.length} menu) dimuat ke keranjang!`);
+            }
+          } else {
+            const prod = (db.products || []).find(p => p.id === preloadOrder.productId || p.nama === preloadOrder.produk);
+            if (prod) {
+              setCart([{ productId: prod.id, nama: prod.nama, qty: Number(preloadOrder.qty) || 1, harga: prod.hargaJual, hargaBeli: prod.hargaBeli || 0, diskon: '' }]);
+              setActiveOrderId(preloadOrder.id);
+              if (preloadOrder.metodeBayar) setPaymentMethod(preloadOrder.metodeBayar === 'COD' ? 'Tunai' : preloadOrder.metodeBayar);
+              showToast && showToast(`Pesanan ${preloadOrder.id} dimuat ke keranjang!`);
+            }
+          }
+          onClearPreload && onClearPreload();
+        }
+      }, [preloadOrder]);
+
+      const filtered = (db.products || []).filter(p =>
+        p.nama.toLowerCase().includes(search.toLowerCase()) ||
+        (p.kode || '').toLowerCase().includes(search.toLowerCase()) ||
+        (p.kategori || '').toLowerCase().includes(search.toLowerCase())
+      );
+
+      const addToCart = (prod) => {
+        if (prod.stok <= 0) return showToast && showToast(`Stok "${prod.nama}" habis!`, 'error');
+        setCart(prev => {
+          const exist = prev.find(x => x.productId === prod.id);
+          if (exist) {
+            return prev.map(x => x.productId === prod.id ? { ...x, qty: Math.min(prod.stok, x.qty + 1) } : x);
+          }
+          return [...prev, { productId: prod.id, nama: prod.nama, qty: 1, harga: prod.hargaJual, hargaBeli: prod.hargaBeli || 0, diskon: '' }];
+        });
+      };
+
+      const focusSearchForMore = () => {
+        setSearch('');
+        if (searchInputRef.current) {
+          searchInputRef.current.focus();
+          searchInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      };
+
+      const subtotal = cart.reduce((a, it) => a + it.harga * it.qty, 0);
+      const discountTotal = cart.reduce((a, it) => a + calcTieredDiscount(it.harga * it.qty, it.diskon).discountAmount, 0);
+      const total = Math.max(0, subtotal - discountTotal);
+
+      const checkout = () => {
+        if (cart.length === 0) return showToast && showToast('Keranjang masih kosong!', 'error');
+        const paid = paymentMethod === 'Tunai' ? (Number(paidAmount) || 0) : total;
+        if (paymentMethod === 'Tunai' && paid < total) return showToast && showToast('Uang bayar kurang!', 'error');
+        const computedItems = cart.map(it => {
+          const disc = calcTieredDiscount(it.harga * it.qty, it.diskon);
+          return { ...it, subtotal: disc.finalPrice };
+        });
+        const totalCost = cart.reduce((a, it) => a + (it.hargaBeli || 0) * it.qty, 0);
+        const sale = {
+          id: uid('TRX'),
+          tanggal: todayISO(),
+          jam: nowTime().slice(0, 5),
+          mode,
+          customer: 'Pelanggan Umum',
+          operator: currentUser?.name || 'Admin',
+          paymentMethod,
+          status: 'Lunas',
+          subtotal,
+          discountTotal,
+          grandTotal: total,
+          laba: total - totalCost,
+          paid,
+          change: Math.max(0, paid - total),
+          synced: true,
+          items: computedItems,
+        };
+        setDb(prev => ({
+          ...prev,
+          sales: [sale, ...prev.sales],
+          products: prev.products.map(p => {
+            const c = cart.find(x => x.productId === p.id);
+            return c ? { ...p, stok: Math.max(0, p.stok - c.qty) } : p;
+          }),
+          onlineOrders: activeOrderId
+            ? (prev.onlineOrders || []).map(o => o.id === activeOrderId ? { ...o, status: 'Selesai' } : o)
+            : prev.onlineOrders
+        }));
+        setCart([]);
+        setPaidAmount('');
+        setActiveOrderId(null);
+        showToast('Transaksi berhasil disimpan!');
+        onPrint(sale);
+      };
+
+      return (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5">
+          <div className="xl:col-span-7 space-y-3.5 sm:space-y-4">
+            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+              <input ref={searchInputRef} value={search} onChange={e => setSearch(e.target.value)} placeholder="Scan barcode EAN13 / ketik kode / nama barang..." className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
+            </div>
+
+            {search.trim() === '' ? (
+              <div className="bg-white p-6 sm:p-8 rounded-2xl border border-dashed border-slate-300 text-center text-slate-400 text-xs space-y-1">
+                <p className="font-bold text-slate-500 text-sm">Daftar barang disembunyikan</p>
+                <p>Ketik nama, kode, barcode, atau kategori barang di kolom pencarian untuk menampilkan produk.</p>
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-slate-400 text-xs">
+                Produk dengan kata kunci "<span className="font-bold text-slate-600">{search}</span>" tidak ditemukan.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {filtered.map(p => (
+                  <button key={p.id} onClick={() => addToCart(p)} className={`text-left p-3.5 rounded-2xl bg-white border transition shadow-xs hover:shadow-md ${p.stok <= 0 ? 'border-rose-200 bg-rose-50/30' : 'border-slate-200 hover:border-indigo-400'}`}>
+                    <div className="flex justify-between items-center mb-1 gap-1">
+                      <span className="text-[10px] font-mono text-slate-400 truncate">{p.kode}</span>
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${p.stok <= 0 ? 'bg-rose-100 text-rose-700' : p.stok <= (p.limitStok || 10) ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>Stok: {p.stok}</span>
+                    </div>
+                    <p className="font-bold text-xs sm:text-sm text-slate-800 line-clamp-2 mb-2">{p.nama}</p>
+                    <p className="font-extrabold text-indigo-700 text-sm">{formatRp(p.hargaJual)}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm flex flex-col overflow-hidden">
+            <div className="p-4 bg-gradient-to-r from-[#1E1B4B] to-indigo-800 text-white flex justify-between items-center">
+              <h3 className="font-bold text-sm">🛒 Keranjang Kasir ({cart.length})</h3>
+              {cart.length > 0 && <button onClick={() => setCart([])} className="text-xs text-rose-200 font-bold">Kosongkan</button>}
+            </div>
+
+            <div className="flex-1 p-3 space-y-2.5 max-h-80 overflow-y-auto">
+              {cart.length === 0 ? <p className="text-xs text-slate-400 text-center py-10">Klik barang untuk menambahkan ke keranjang</p> : cart.map(it => (
+                <div key={it.productId} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="font-bold text-slate-800 truncate">{it.nama}</span>
+                    <span className="font-extrabold text-indigo-700 shrink-0">{formatRp(calcTieredDiscount(it.harga * it.qty, it.diskon).finalPrice)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={() => setCart(prev => prev.map(x => x.productId === it.productId ? { ...x, qty: Math.max(1, x.qty - 1) } : x))} className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-bold text-sm flex items-center justify-center">−</button>
+                      <input type="number" min="1" value={it.qty} onChange={e => setCart(prev => prev.map(x => x.productId === it.productId ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x))} className="w-10 h-7 px-1 border rounded-lg bg-white font-bold text-center" />
+                      <button type="button" onClick={() => setCart(prev => prev.map(x => x.productId === it.productId ? { ...x, qty: x.qty + 1 } : x))} className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-bold text-sm flex items-center justify-center">+</button>
+                    </div>
+                    <input type="text" placeholder="Disc %" value={it.diskon} onChange={e => setCart(prev => prev.map(x => x.productId === it.productId ? { ...x, diskon: e.target.value } : x))} className="w-16 h-7 px-2 border rounded-lg bg-white text-emerald-700 font-semibold text-center" />
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={focusSearchForMore} className="px-2 py-1.5 rounded-lg bg-emerald-50 text-[#0B532F] font-bold hover:bg-emerald-100">Tambah</button>
+                      <button type="button" onClick={() => setCart(prev => prev.filter(x => x.productId !== it.productId))} className="px-2 py-1.5 rounded-lg bg-rose-50 text-rose-600 font-bold hover:bg-rose-100">Hapus</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 border-t bg-slate-50 space-y-3">
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between"><span>Subtotal</span><span>{formatRp(subtotal)}</span></div>
+                {discountTotal > 0 && <div className="flex justify-between text-emerald-600 font-semibold"><span>Diskon</span><span>-{formatRp(discountTotal)}</span></div>}
+                <div className="flex justify-between text-base font-extrabold pt-1 border-t"><span>TOTAL</span><span className="text-indigo-700">{formatRp(total)}</span></div>
+              </div>
+              <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)} className="w-full px-3 py-2 rounded-xl border bg-white text-xs font-bold">
+                <option value="Tunai">Tunai (Cash)</option>
+                <option value="Transfer">Transfer Bank</option>
+                <option value="QRIS">QRIS</option>
+              </select>
+              {paymentMethod === 'Tunai' && (
+                <div className="flex gap-2">
+                  <input type="number" value={paidAmount} onChange={e => setPaidAmount(e.target.value)} placeholder="Uang diterima..." className="flex-1 px-3 py-2 rounded-xl border text-xs font-bold bg-white" />
+                  <button onClick={() => setPaidAmount(String(total))} className="px-3 py-2 rounded-xl bg-slate-200 text-xs font-bold">Pas</button>
+                </div>
+              )}
+              <button onClick={checkout} className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:opacity-95 text-white font-extrabold text-sm shadow-lg">
+                Bayar &amp; Cetak Struk
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function OrdersView({ db, setDb, showToast, onProcessToPOS }) {
+      const [statusFilter, setStatusFilter] = useState('Semua');
+      const [dateFilter, setDateFilter] = useState(todayISO());
+      const orders = db.onlineOrders || [];
+      const filtered = orders.filter(o => {
+        if (statusFilter !== 'Semua' && o.status !== statusFilter) return false;
+        if (dateFilter && o.tanggal !== dateFilter) return false;
+        return true;
+      });
+
+      const updateStatus = (id, status) => {
+        setDb(prev => ({
+          ...prev,
+          onlineOrders: (prev.onlineOrders || []).map(o => o.id === id ? { ...o, status } : o)
+        }));
+        showToast(`Status pesanan diubah menjadi: ${status}`);
+      };
+
+      const badgeClass = (status) => {
+        if (status === 'Selesai') return 'bg-emerald-100 text-emerald-700';
+        if (status === 'Dibatalkan') return 'bg-rose-100 text-rose-700';
+        return 'bg-amber-100 text-amber-800';
+      };
+
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {['Semua', 'Menunggu', 'Selesai', 'Dibatalkan'].map(st => (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                    statusFilter === st ? 'bg-[#0B532F] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs">
+              <label className="font-semibold text-slate-600">Tanggal:</label>
+              <input
+                type="date"
+                value={dateFilter}
+                onChange={e => setDateFilter(e.target.value)}
+                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              {dateFilter !== todayISO() && (
+                <button
+                  type="button"
+                  onClick={() => setDateFilter(todayISO())}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#0B532F] font-bold hover:bg-emerald-100"
+                >
+                  Hari Ini
+                </button>
+              )}
+              {dateFilter && (
+                <button
+                  type="button"
+                  onClick={() => setDateFilter('')}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold hover:bg-slate-200"
+                >
+                  Semua Tgl
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 border-b text-slate-600">
+                <tr>
+                  <th className="p-3">ID / Tanggal</th>
+                  <th className="p-3">Pelanggan</th>
+                  <th className="p-3">Pesanan</th>
+                  <th className="p-3">Pembayaran &amp; Kirim</th>
+                  <th className="p-3 text-right">Total</th>
+                  <th className="p-3 text-center">Status</th>
+                  <th className="p-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {filtered.length === 0 ? (
+                  <tr><td colSpan="7" className="p-6 text-center text-slate-400">Belum ada pesanan pada filter ini.</td></tr>
+                ) : filtered.map(o => (
+                  <tr key={o.id} className="hover:bg-slate-50">
+                    <td className="p-3">
+                      <p className="font-mono font-bold text-slate-800">{o.id}</p>
+                      <p className="text-[11px] text-slate-500">{o.tanggal}</p>
+                    </td>
+                    <td className="p-3">
+                      <p className="font-bold text-slate-800">{o.pelanggan}</p>
+                      <p className="text-[11px] text-slate-500">{o.telp}</p>
+                    </td>
+                    <td className="p-3">
+                      <p className="font-semibold text-slate-800">{o.produk}</p>
+                      <p className="text-[11px] text-slate-500">Qty: {o.qty}</p>
+                    </td>
+                    <td className="p-3">
+                      <p className="font-semibold text-indigo-700">{o.metodeBayar || 'COD'}</p>
+                      <p className="text-[11px] text-slate-500">{o.opsiPengiriman || 'Ambil di Toko'}{o.alamat ? ` • ${o.alamat}` : ''}</p>
+                    </td>
+                    <td className="p-3 text-right font-extrabold text-[#0B532F]">{formatRp(o.total)}</td>
+                    <td className="p-3 text-center">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badgeClass(o.status)}`}>{o.status}</span>
+                    </td>
+                    <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                      {o.status === 'Menunggu' && (
+                        <>
+                          <button onClick={() => onProcessToPOS && onProcessToPOS(o)} className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-700">Proses ke Kasir</button>
+                          <button onClick={() => updateStatus(o.id, 'Selesai')} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700">Selesai</button>
+                          <button onClick={() => updateStatus(o.id, 'Dibatalkan')} className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold hover:bg-rose-200">Batalkan</button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    function ProductsView({ db, setDb, showToast }) {
+      const [search, setSearch] = useState('');
+      const [showAdd, setShowAdd] = useState(false);
+      const [editingId, setEditingId] = useState(null);
+      const [editForm, setEditForm] = useState({ hargaBeli: '', hargaJual: '', stok: '' });
+      const [newProd, setNewProd] = useState({
+        kode: '', nama: '', kategori: 'Teh', hargaBeli: '', hargaJual: '', stok: '', foto: ''
+      });
+
+      const filtered = (db.products || []).filter(p =>
+        p.nama.toLowerCase().includes(search.toLowerCase()) ||
+        (p.kode || '').toLowerCase().includes(search.toLowerCase()) ||
+        (p.kategori || '').toLowerCase().includes(search.toLowerCase())
+      );
+
+      const handleAdd = (e) => {
+        e.preventDefault();
+        if (!newProd.nama.trim()) return showToast('Nama produk wajib diisi!', 'error');
+        const created = {
+          id: uid('P'),
+          kode: newProd.kode.trim() || `899${Date.now().toString().slice(-3)}`,
+          nama: newProd.nama.trim(),
+          kategori: newProd.kategori.trim() || 'Umum',
+          stok: Number(newProd.stok) || 0,
+          limitStok: 10,
+          hargaBeli: Number(newProd.hargaBeli) || 0,
+          hargaJual: Number(newProd.hargaJual) || 0,
+          diskon: '',
+          hargaBertingkat: [],
+          foto: newProd.foto.trim() || `https://placehold.co/300x300/0B532F/FFFFFF?text=${encodeURIComponent(newProd.nama.trim())}`
+        };
+        setDb(prev => ({ ...prev, products: [created, ...(prev.products || [])] }));
+        setNewProd({ kode: '', nama: '', kategori: 'Teh', hargaBeli: '', hargaJual: '', stok: '', foto: '' });
+        setShowAdd(false);
+        showToast(`Produk "${created.nama}" berhasil ditambahkan!`);
+      };
+
+      const startEdit = (p) => {
+        setEditingId(p.id);
+        setEditForm({
+          hargaBeli: String(p.hargaBeli || 0),
+          hargaJual: String(p.hargaJual || 0),
+          stok: String(p.stok || 0),
+        });
+      };
+
+      const saveEdit = (id) => {
+        setDb(prev => ({
+          ...prev,
+          products: (prev.products || []).map(p =>
+            p.id === id
+              ? {
+                  ...p,
+                  hargaBeli: Math.max(0, Number(editForm.hargaBeli) || 0),
+                  hargaJual: Math.max(0, Number(editForm.hargaJual) || 0),
+                  stok: Math.max(0, Number(editForm.stok) || 0),
+                }
+              : p
+          )
+        }));
+        setEditingId(null);
+        showToast('HPP, harga jual & stok berhasil diperbarui!');
+      };
+
+      const handleDelete = (p) => {
+        setDb(prev => ({ ...prev, products: (prev.products || []).filter(x => x.id !== p.id) }));
+        showToast(`Produk "${p.nama}" dihapus.`);
+      };
+
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3 justify-between">
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Cari kode / nama / kategori barang..."
+              className="flex-1 max-w-md px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <button
+              onClick={() => setShowAdd(v => !v)}
+              className="px-4 py-2.5 rounded-xl bg-[#0B532F] hover:bg-emerald-900 text-white text-xs font-bold shadow-xs"
+            >
+              {showAdd ? 'Tutup Form' : '+ Tambah Barang'}
+            </button>
+          </div>
+
+          {showAdd && (
+            <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-xs space-y-3 text-xs">
+              <h3 className="font-bold text-sm text-slate-800">Tambah Barang Baru</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <input placeholder="Kode / Barcode" value={newProd.kode} onChange={e => setNewProd({ ...newProd, kode: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300" />
+                <input required placeholder="Nama Produk" value={newProd.nama} onChange={e => setNewProd({ ...newProd, nama: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 lg:col-span-2" />
+                <input placeholder="Kategori (Teh / Pizza / dll)" value={newProd.kategori} onChange={e => setNewProd({ ...newProd, kategori: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300" />
+                <input type="number" placeholder="Harga Beli" value={newProd.hargaBeli} onChange={e => setNewProd({ ...newProd, hargaBeli: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300" />
+                <input required type="number" placeholder="Harga Jual" value={newProd.hargaJual} onChange={e => setNewProd({ ...newProd, hargaJual: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300" />
+                <input required type="number" placeholder="Stok Awal" value={newProd.stok} onChange={e => setNewProd({ ...newProd, stok: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300" />
+                <input placeholder="URL Foto (opsional)" value={newProd.foto} onChange={e => setNewProd({ ...newProd, foto: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <div className="flex justify-end">
+                <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Simpan Barang</button>
+              </div>
+            </form>
+          )}
+
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 border-b text-slate-600">
+                <tr>
+                  <th className="p-3">Kode</th>
+                  <th className="p-3">Nama Produk</th>
+                  <th className="p-3">Kategori</th>
+                  <th className="p-3 text-right">Harga HPP</th>
+                  <th className="p-3 text-right">Harga Jual</th>
+                  <th className="p-3 text-right">Laba/Unit</th>
+                  <th className="p-3 text-center">Stok</th>
+                  <th className="p-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {filtered.map(p => {
+                  const hpp = Number(p.hargaBeli) || 0;
+                  const jual = Number(p.hargaJual) || 0;
+                  const labaUnit = jual - hpp;
+                  return (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="p-3 font-mono text-slate-500">{p.kode}</td>
+                      <td className="p-3 font-bold text-slate-800">{p.nama}</td>
+                      <td className="p-3"><span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">{p.kategori}</span></td>
+                      <td className="p-3 text-right font-semibold text-slate-600">
+                        {editingId === p.id ? (
+                          <input type="number" value={editForm.hargaBeli} onChange={e => setEditForm({ ...editForm, hargaBeli: e.target.value })} className="w-24 px-2 py-1 border rounded-lg text-right bg-white" />
+                        ) : formatRp(hpp)}
+                      </td>
+                      <td className="p-3 text-right font-bold text-indigo-700">
+                        {editingId === p.id ? (
+                          <input type="number" value={editForm.hargaJual} onChange={e => setEditForm({ ...editForm, hargaJual: e.target.value })} className="w-24 px-2 py-1 border rounded-lg text-right bg-white" />
+                        ) : formatRp(jual)}
+                      </td>
+                      <td className={`p-3 text-right font-bold ${labaUnit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        {formatRp(labaUnit)}
+                      </td>
+                      <td className="p-3 text-center font-bold">
+                        {editingId === p.id ? (
+                          <input type="number" value={editForm.stok} onChange={e => setEditForm({ ...editForm, stok: e.target.value })} className="w-16 px-2 py-1 border rounded-lg text-center bg-white" />
+                        ) : (
+                          <span className={`px-2 py-0.5 rounded-full ${p.stok <= 0 ? 'bg-rose-100 text-rose-700' : p.stok <= (p.limitStok || 10) ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>{p.stok}</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                        {editingId === p.id ? (
+                          <>
+                            <button onClick={() => saveEdit(p.id)} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Simpan</button>
+                            <button onClick={() => setEditingId(null)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold">Batal</button>
+                          </>
+                        ) : (
+                          <>
+                            <button onClick={() => startEdit(p)} className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold hover:bg-indigo-100">Edit</button>
+                            <button onClick={() => handleDelete(p)} className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Hapus</button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    function ReportsView({ db, setDb, showToast, onPrint }) {
+      const [tab, setTab] = useState('penjualan');
+      const [catFilter, setCatFilter] = useState('Semua');
+      const [dateFrom, setDateFrom] = useState('');
+      const [dateTo, setDateTo] = useState('');
+      const [editingSaleId, setEditingSaleId] = useState(null);
+      const [editSaleForm, setEditSaleForm] = useState({ operator: '', paymentMethod: 'Tunai', grandTotal: '' });
+
+      const sales = db.sales || [];
+      const filteredSales = sales.filter(s => {
+        if (dateFrom && s.tanggal < dateFrom) return false;
+        if (dateTo && s.tanggal > dateTo) return false;
+        return true;
+      });
+      const products = db.products || [];
+      const cashHistory = db.cashHistory || [];
+      const expenses = db.expenses || [];
+      const categories = ['Semua', ...new Set(products.map(p => p.kategori))];
+
+      const startEditSale = (s) => {
+        setEditingSaleId(s.id);
+        setEditSaleForm({
+          operator: s.operator || '',
+          paymentMethod: s.paymentMethod || 'Tunai',
+          grandTotal: String(s.grandTotal || 0),
+        });
+      };
+
+      const saveEditSale = (id) => {
+        setDb(prev => ({
+          ...prev,
+          sales: (prev.sales || []).map(s =>
+            s.id === id
+              ? {
+                  ...s,
+                  operator: editSaleForm.operator,
+                  paymentMethod: editSaleForm.paymentMethod,
+                  grandTotal: Number(editSaleForm.grandTotal) || 0,
+                }
+              : s
+          ),
+        }));
+        setEditingSaleId(null);
+        showToast && showToast('Data transaksi penjualan diperbarui!');
+      };
+
+      const deleteSale = (id) => {
+        setDb(prev => ({
+          ...prev,
+          sales: (prev.sales || []).filter(s => s.id !== id),
+        }));
+        showToast && showToast(`Transaksi ${id} dihapus.`);
+      };
+
+      const totalSales = sales.reduce((a, b) => a + (b.grandTotal || 0), 0);
+      const totalLaba = sales.reduce((a, b) => a + (b.laba || 0), 0);
+      const totalExp = expenses.reduce((a, b) => a + (b.nominal || 0), 0);
+      const labaBersih = totalLaba - totalExp;
+      const maxBar = Math.max(totalSales, totalExp, Math.abs(labaBersih), 1);
+
+      const salesByProduct = {};
+      const salesByCategory = {};
+      sales.forEach(s => {
+        (s.items || []).forEach(it => {
+          salesByProduct[it.nama] = salesByProduct[it.nama] || { qty: 0, total: 0 };
+          salesByProduct[it.nama].qty += it.qty || 0;
+          salesByProduct[it.nama].total += it.subtotal || 0;
+          const prod = products.find(p => p.id === it.productId || p.nama === it.nama);
+          const cat = prod?.kategori || 'Lainnya';
+          salesByCategory[cat] = salesByCategory[cat] || { qty: 0, total: 0 };
+          salesByCategory[cat].qty += it.qty || 0;
+          salesByCategory[cat].total += it.subtotal || 0;
+        });
+      });
+
+      const filteredCats = catFilter === 'Semua'
+        ? Object.entries(salesByCategory)
+        : Object.entries(salesByCategory).filter(([c]) => c === catFilter);
+
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {[
+              ['penjualan', 'Penjualan'],
+              ['produk', 'Per Barang'],
+              ['kategori', 'Per Kategori'],
+              ['stok', 'Stok Available'],
+              ['kas', 'Saldo Kas & History'],
+              ['labarugi', 'Laba Rugi'],
+            ].map(([k, l]) => (
+              <button
+                key={k}
+                onClick={() => setTab(k)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                  tab === k ? 'bg-[#0B532F] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'penjualan' && (
+            <div className="space-y-3">
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-wrap items-end gap-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Dari Tanggal</label>
+                  <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Sampai Tanggal</label>
+                  <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                {(dateFrom || dateTo) && (
+                  <button type="button" onClick={() => { setDateFrom(''); setDateTo(''); }} className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">
+                    Reset Filter
+                  </button>
+                )}
+                <div className="ml-auto text-right">
+                  <p className="text-[11px] text-slate-500">{filteredSales.length} transaksi</p>
+                  <p className="font-extrabold text-[#0B532F] text-sm">{formatRp(filteredSales.reduce((a, b) => a + (b.grandTotal || 0), 0))}</p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b text-slate-600">
+                    <tr><th className="p-3">No TRX</th><th className="p-3">Tanggal</th><th className="p-3">Kasir</th><th className="p-3">Metode</th><th className="p-3 text-right">Total</th><th className="p-3 text-right">Aksi</th></tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {filteredSales.length === 0 ? <tr><td colSpan="6" className="p-6 text-center text-slate-400">Tidak ada transaksi pada rentang tanggal ini</td></tr> : filteredSales.map(s => (
+                      <tr key={s.id} className="hover:bg-slate-50">
+                        <td className="p-3 font-mono font-semibold">{s.id}</td>
+                        <td className="p-3">{s.tanggal} {s.jam}</td>
+                        <td className="p-3">
+                          {editingSaleId === s.id ? (
+                            <input value={editSaleForm.operator} onChange={e => setEditSaleForm({ ...editSaleForm, operator: e.target.value })} className="w-32 px-2 py-1 border rounded-lg bg-white" />
+                          ) : s.operator}
+                        </td>
+                        <td className="p-3">
+                          {editingSaleId === s.id ? (
+                            <select value={editSaleForm.paymentMethod} onChange={e => setEditSaleForm({ ...editSaleForm, paymentMethod: e.target.value })} className="px-2 py-1 border rounded-lg bg-white font-semibold">
+                              <option value="Tunai">Tunai</option>
+                              <option value="Transfer">Transfer</option>
+                              <option value="QRIS">QRIS</option>
+                              <option value="COD">COD</option>
+                            </select>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">{s.paymentMethod}</span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right font-bold">
+                          {editingSaleId === s.id ? (
+                            <input type="number" value={editSaleForm.grandTotal} onChange={e => setEditSaleForm({ ...editSaleForm, grandTotal: e.target.value })} className="w-24 px-2 py-1 border rounded-lg text-right bg-white" />
+                          ) : formatRp(s.grandTotal)}
+                        </td>
+                        <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                          {editingSaleId === s.id ? (
+                            <>
+                              <button onClick={() => saveEditSale(s.id)} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Simpan</button>
+                              <button onClick={() => setEditingSaleId(null)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold">Batal</button>
+                            </>
+                          ) : (
+                            <>
+                              <button onClick={() => onPrint && onPrint(s)} className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold hover:bg-indigo-100">Struk</button>
+                              <button onClick={() => startEditSale(s)} className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold hover:bg-amber-100">Edit</button>
+                              <button onClick={() => deleteSale(s.id)} className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Hapus</button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {tab === 'produk' && (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b text-slate-600">
+                  <tr>
+                    <th className="p-3">Nama Barang</th>
+                    <th className="p-3 text-center">Qty Terjual</th>
+                    <th className="p-3 text-right">Total Penjualan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {Object.keys(salesByProduct).length === 0 ? (
+                    <tr><td colSpan="3" className="p-6 text-center text-slate-400">Belum ada data penjualan barang.</td></tr>
+                  ) : Object.entries(salesByProduct).map(([nama, info]) => (
+                    <tr key={nama} className="hover:bg-slate-50">
+                      <td className="p-3 font-bold text-slate-800">{nama}</td>
+                      <td className="p-3 text-center font-semibold">{info.qty}</td>
+                      <td className="p-3 text-right font-bold text-[#0B532F]">{formatRp(info.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === 'kategori' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2">
+                {categories.map(c => (
+                  <button
+                    key={c}
+                    onClick={() => setCatFilter(c)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                      catFilter === c ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b text-slate-600">
+                    <tr>
+                      <th className="p-3">Kategori</th>
+                      <th className="p-3 text-center">Qty Terjual</th>
+                      <th className="p-3 text-right">Total Penjualan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {filteredCats.length === 0 ? (
+                      <tr><td colSpan="3" className="p-6 text-center text-slate-400">Belum ada data penjualan kategori.</td></tr>
+                    ) : filteredCats.map(([cat, info]) => (
+                      <tr key={cat} className="hover:bg-slate-50">
+                        <td className="p-3 font-bold text-slate-800">{cat}</td>
+                        <td className="p-3 text-center font-semibold">{info.qty}</td>
+                        <td className="p-3 text-right font-bold text-[#0B532F]">{formatRp(info.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {tab === 'stok' && (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b text-slate-600">
+                  <tr>
+                    <th className="p-3">Kode</th>
+                    <th className="p-3">Nama Barang</th>
+                    <th className="p-3">Kategori</th>
+                    <th className="p-3 text-center">Stok</th>
+                    <th className="p-3 text-right">Harga Beli</th>
+                    <th className="p-3 text-right">Harga Jual</th>
+                    <th className="p-3 text-right">Nilai Stok</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {products.length === 0 ? (
+                    <tr><td colSpan="7" className="p-6 text-center text-slate-400">Belum ada data barang.</td></tr>
+                  ) : products.map(p => (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="p-3 font-mono text-slate-500">{p.kode}</td>
+                      <td className="p-3 font-bold text-slate-800">{p.nama}</td>
+                      <td className="p-3"><span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">{p.kategori}</span></td>
+                      <td className="p-3 text-center">
+                        <span className={`px-2 py-0.5 rounded-full font-bold ${p.stok <= 0 ? 'bg-rose-100 text-rose-700' : p.stok <= (p.limitStok || 10) ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                          {p.stok}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right text-slate-600">{formatRp(p.hargaBeli || 0)}</td>
+                      <td className="p-3 text-right font-bold text-indigo-700">{formatRp(p.hargaJual || 0)}</td>
+                      <td className="p-3 text-right font-bold text-[#0B532F]">{formatRp((p.stok || 0) * (p.hargaBeli || 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === 'kas' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {(db.cashAccounts || []).map(k => (
+                  <div key={k.id} className="bg-white p-4 rounded-2xl border border-slate-200 flex justify-between items-center">
+                    <div>
+                      <p className="font-bold text-slate-800 text-xs">{k.nama}</p>
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">{k.tipe}</span>
+                    </div>
+                    <p className="font-extrabold text-[#0B532F] text-base">{formatRp(k.saldo)}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b text-slate-600">
+                    <tr>
+                      <th className="p-3">Tanggal</th>
+                      <th className="p-3">Jenis</th>
+                      <th className="p-3">Keterangan</th>
+                      <th className="p-3 text-right">Nominal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {cashHistory.length === 0 ? (
+                      <tr><td colSpan="4" className="p-6 text-center text-slate-400">Belum ada riwayat kas.</td></tr>
+                    ) : cashHistory.map(ch => (
+                      <tr key={ch.id} className="hover:bg-slate-50">
+                        <td className="p-3 text-slate-500">{ch.tanggal}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${ch.jenis === 'Debet' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                            {ch.jenis}
+                          </span>
+                        </td>
+                        <td className="p-3 font-semibold text-slate-800">{ch.ket}</td>
+                        <td className="p-3 text-right font-bold text-[#0B532F]">{formatRp(ch.nominal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {tab === 'labarugi' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="bg-white p-5 rounded-2xl border border-slate-200"><p className="text-xs text-slate-500">Total Penjualan</p><p className="text-2xl font-extrabold text-indigo-700 mt-1">{formatRp(totalSales)}</p></div>
+                <div className="bg-white p-5 rounded-2xl border border-slate-200"><p className="text-xs text-slate-500">Total Pengeluaran</p><p className="text-2xl font-extrabold text-rose-600 mt-1">{formatRp(totalExp)}</p></div>
+                <div className="bg-white p-5 rounded-2xl border border-slate-200"><p className="text-xs text-slate-500">Laba Bersih</p><p className="text-2xl font-extrabold text-emerald-600 mt-1">{formatRp(labaBersih)}</p></div>
+              </div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+                <p className="font-bold text-xs text-slate-700">Grafik Ringkasan Laba Rugi</p>
+                {[
+                  ['Penjualan', totalSales, 'bg-indigo-600'],
+                  ['Pengeluaran', totalExp, 'bg-rose-500'],
+                  ['Laba Bersih', Math.max(0, labaBersih), 'bg-emerald-500'],
+                ].map(([label, val, color]) => (
+                  <div key={label} className="space-y-1 text-xs">
+                    <div className="flex justify-between font-semibold"><span>{label}</span><span>{formatRp(val)}</span></div>
+                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                      <div className={`h-full ${color} rounded-full`} style={{ width: `${Math.max(4, (val / maxBar) * 100)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function SettingsView({ db, setDb, showToast }) {
+      const s = db.settings || INITIAL_DB.settings;
+      const [newUser, setNewUser] = useState({ name: '', username: '', password: '' });
+      const [pwMap, setPwMap] = useState({});
+
+      const update = (k, v) => {
+        setDb(prev => ({ ...prev, settings: { ...(prev.settings || INITIAL_DB.settings), [k]: v } }));
+        showToast('Pengaturan disimpan!');
+      };
+
+      const handleUpdatePassword = (userId) => {
+        const nextPw = (pwMap[userId] || '').trim();
+        if (!nextPw) return showToast('Masukkan sandi baru terlebih dahulu!', 'error');
+        setDb(prev => ({
+          ...prev,
+          users: (prev.users || []).map(u => u.id === userId ? { ...u, password: nextPw } : u)
+        }));
+        setPwMap(prev => ({ ...prev, [userId]: '' }));
+        showToast('Sandi berhasil diperbarui!');
+      };
+
+      const handleAddCashier = (e) => {
+        e.preventDefault();
+        if (!newUser.name.trim() || !newUser.username.trim() || !newUser.password.trim()) {
+          return showToast('Lengkapi nama, username, dan sandi!', 'error');
+        }
+        const exists = (db.users || []).some(u => u.username.toLowerCase() === newUser.username.trim().toLowerCase());
+        if (exists) return showToast('Username sudah digunakan!', 'error');
+        const created = {
+          id: uid('U'),
+          name: newUser.name.trim(),
+          username: newUser.username.trim().toLowerCase(),
+          password: newUser.password.trim(),
+          role: 'Kasir'
+        };
+        setDb(prev => ({ ...prev, users: [...(prev.users || []), created] }));
+        setNewUser({ name: '', username: '', password: '' });
+        showToast(`User Kasir "${created.name}" berhasil ditambahkan!`);
+      };
+
+      const handleDeleteUser = (u) => {
+        if (u.role === 'Admin') return;
+        setDb(prev => ({ ...prev, users: (prev.users || []).filter(x => x.id !== u.id) }));
+        showToast(`User "${u.name}" dihapus.`);
+      };
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+            <h3 className="font-bold text-sm text-slate-800">Pengaturan Tema &amp; Nota</h3>
+            <div>
+              <label className="block font-semibold mb-2">Pilih Background Aplikasi</label>
+              <div className="flex flex-wrap gap-2">
+                {BG_THEMES.map(t => (
+                  <button key={t.id} onClick={() => update('bgTheme', t.id)} className={`px-3 py-2 rounded-xl border font-semibold flex items-center gap-2 ${s.bgTheme === t.id ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white'}`}>
+                    <span className={`w-4 h-4 rounded-full border ${t.preview}`} /> {t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Footer Struk</label>
+              <textarea rows={3} value={s.footer} onChange={e => update('footer', e.target.value)} className="w-full p-2.5 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-5">
+            <div>
+              <h3 className="font-bold text-sm text-slate-800 mb-3">Kelola Sandi &amp; User Kasir</h3>
+              <div className="space-y-2.5">
+                {(db.users || []).map(u => (
+                  <div key={u.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-slate-800">{u.name} <span className={`ml-1 px-1.5 py-0.5 rounded text-[10px] ${u.role === 'Admin' ? 'bg-emerald-100 text-emerald-700' : 'bg-indigo-100 text-indigo-700'}`}>{u.role}</span></p>
+                      <p className="text-[11px] text-slate-500">Username: <span className="font-mono font-semibold">{u.username}</span></p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="password"
+                        placeholder="Sandi baru..."
+                        value={pwMap[u.id] || ''}
+                        onChange={e => setPwMap(prev => ({ ...prev, [u.id]: e.target.value }))}
+                        className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      <button type="button" onClick={() => handleUpdatePassword(u.id)} className="px-2.5 py-1.5 rounded-lg bg-[#0B532F] text-white font-bold hover:bg-emerald-900">
+                        Ubah
+                      </button>
+                      {u.role !== 'Admin' && (
+                        <button type="button" onClick={() => handleDeleteUser(u)} className="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold hover:bg-rose-200">
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleAddCashier} className="pt-4 border-t border-slate-200 space-y-2.5">
+              <h4 className="font-bold text-xs text-slate-800">+ Tambah User Kasir Baru</h4>
+              <input
+                type="text"
+                placeholder="Nama Lengkap Kasir"
+                value={newUser.name}
+                onChange={e => setNewUser({ ...newUser, name: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Username"
+                  value={newUser.username}
+                  onChange={e => setNewUser({ ...newUser, username: e.target.value })}
+                  className="px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <input
+                  type="password"
+                  placeholder="Sandi / Password"
+                  value={newUser.password}
+                  onChange={e => setNewUser({ ...newUser, password: e.target.value })}
+                  className="px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs">
+                Tambah User Kasir
+              </button>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    function PrintModal({ sale, settings, onClose }) {
+      const downloadJPG = async () => {
+        const el = document.getElementById('printable-receipt');
+        if (!el || !window.html2canvas) return;
+        const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff' });
+        const link = document.createElement('a');
+        link.download = `struk-${sale.id}.jpg`;
+        link.href = canvas.toDataURL('image/jpeg', 0.95);
+        link.click();
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden">
+            <div className="p-3 border-b flex justify-between items-center no-print">
+              <span className="font-bold text-xs">Struk Thermal 57x30mm</span>
+              <div className="flex gap-1.5">
+                <button onClick={downloadJPG} className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">JPG</button>
+                <button onClick={() => window.print()} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Cetak</button>
+                <button onClick={onClose} className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold">Tutup</button>
+              </div>
+            </div>
+            <div className="p-4 flex justify-center bg-slate-100">
+              <div id="printable-receipt" className="w-[220px] bg-white p-3 font-mono text-[10px] text-slate-800 shadow">
+                <div className="text-center border-b border-dashed border-slate-400 pb-2 mb-2">
+                  <p className="font-bold text-xs">{settings.storeName}</p>
+                  <p>{settings.storeAddress}</p>
+                </div>
+                <p>No: {sale.id}</p>
+                <p>Kasir: {sale.operator}</p>
+                <div className="border-t border-b border-dashed border-slate-400 my-2 py-1 space-y-1">
+                  {sale.items.map((it, i) => (
+                    <div key={i} className="flex justify-between"><span>{it.nama} x{it.qty}</span><span>{formatRp(it.subtotal)}</span></div>
+                  ))}
+                </div>
+                <div className="flex justify-between font-bold"><span>TOTAL</span><span>{formatRp(sale.grandTotal)}</span></div>
+                <div className="flex justify-between"><span>Bayar</span><span>{formatRp(sale.paid)}</span></div>
+                <div className="flex justify-between"><span>Kembali</span><span>{formatRp(sale.change)}</span></div>
+                <p className="text-center mt-2 pt-2 border-t border-dashed border-slate-400 whitespace-pre-line">{settings.footer}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      try {
+        if (window.Babel && typeof window.Babel.transformScriptTags === 'function') {
+          window.Babel.transformScriptTags();
+        }
+      } catch (e) {
+        console.error('Babel init error:', e);
+      }
+    });
+  </script>
+  <!-- SINKRONISASI OTOMATIS FIREBASE REALTIME DATABASE -->
+  <script>
+    (function() {
+      const sub = "kasir-f9d80-default-rtdb.asia-southeast1";
+      const dom = "firebasedatabase.app";
+      const DB_URL = "https://" + sub + "." + dom + "/kasir_data.json";
+      const KEY = "kasir_pastea_html_restored_v1";
+      let lastCloudStr = "";
+      let isSyncing = false;
+
+      async function syncFromCloud() {
+        try {
+          const res = await fetch(DB_URL + "?t=" + Date.now());
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data && typeof data === "object") {
+            const cloudStr = JSON.stringify(data);
+            const localStr = localStorage.getItem(KEY);
+            lastCloudStr = cloudStr;
+            if (cloudStr !== localStr) {
+              isSyncing = true;
+              localStorage.setItem(KEY, cloudStr);
+              isSyncing = false;
+              if (!document.getElementById("fb-sync-banner")) {
+                const bar = document.createElement("div");
+                bar.id = "fb-sync-banner";
+                bar.style.cssText = "position:fixed;bottom:75px;right:16px;z-index:9999;background:#0B532F;color:#fff;padding:10px 14px;border-radius:12px;font-size:12px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.25);cursor:pointer;";
+                bar.innerText = "🔄 Data baru tersedia! Klik untuk tampilkan";
+                bar.onclick = () => { window.location.href = window.location.href; };
+                document.body.appendChild(bar);
+              }
+            }
+          } else {
+            const localStr = localStorage.getItem(KEY);
+            if (localStr) pushToCloud(localStr);
+          }
+        } catch (e) {
+          console.error("Sync pull error:", e);
+        }
+      }
+
+      async function pushToCloud(str) {
+        if (!str || str === lastCloudStr || isSyncing) return;
+        try {
+          lastCloudStr = str;
+          await fetch(DB_URL, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: str
+          });
+        } catch (e) {
+          console.error("Sync push error:", e);
+        }
+      }
+
+      const origSet = localStorage.setItem;
+      localStorage.setItem = function(k, v) {
+        origSet.apply(this, arguments);
+        if (k === KEY && !isSyncing) {
+          pushToCloud(v);
+        }
+      };
+
+      setTimeout(syncFromCloud, 1500);
+    })();
+  </script>
+</body>
+</html>
+"></iframe>
   <script>
     const sub = "script";
     const dom = "google.com";
