@@ -1,18 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Aplikasi Kasir</title>
-  <style>
-    body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; }
-    iframe { width: 100%; height: 100%; border: none; }
-  </style>
-</head>
-<body>
-  <iframe id="<!DOCTYPE html>
-<html lang="id">
-<head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kasir Pastea - Homemade Fresh & Natural POS</title>
@@ -303,6 +291,13 @@
                     Pesanan ({pendingOrdersCount})
                   </button>
                 )}
+                <button
+                  id="header-sync-btn"
+                  onClick={() => window.location.reload()}
+                  className="hidden px-2 sm:px-2.5 py-1 rounded-full bg-[#0B532F] text-white text-[11px] sm:text-xs font-bold hover:bg-emerald-800 whitespace-nowrap animate-pulse"
+                >
+                  🔄 Muat Ulang
+                </button>
                 <button onClick={() => setIsOnline(v => !v)} className={`px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
                   {isOnline ? '● Online' : '● Offline'}
                 </button>
@@ -879,6 +874,14 @@
         showToast(`Status pesanan diubah menjadi: ${status}`);
       };
 
+      const deleteOrder = (id) => {
+        setDb(prev => ({
+          ...prev,
+          onlineOrders: (prev.onlineOrders || []).filter(o => o.id !== id)
+        }));
+        showToast(`Pesanan ${id} berhasil dihapus.`);
+      };
+
       const badgeClass = (status) => {
         if (status === 'Selesai') return 'bg-emerald-100 text-emerald-700';
         if (status === 'Dibatalkan') return 'bg-rose-100 text-rose-700';
@@ -977,6 +980,7 @@
                           <button onClick={() => updateStatus(o.id, 'Dibatalkan')} className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold hover:bg-rose-200">Batalkan</button>
                         </>
                       )}
+                      <button onClick={() => deleteOrder(o.id)} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-700">Hapus</button>
                     </td>
                   </tr>
                 ))}
@@ -991,23 +995,36 @@
       const [search, setSearch] = useState('');
       const [showAdd, setShowAdd] = useState(false);
       const [editingId, setEditingId] = useState(null);
-      const [editForm, setEditForm] = useState({ hargaBeli: '', hargaJual: '', stok: '' });
+      const [editForm, setEditForm] = useState({ kode: '', nama: '', kategori: '', hargaBeli: '', hargaJual: '', stok: '' });
       const [newProd, setNewProd] = useState({
         kode: '', nama: '', kategori: 'Teh', hargaBeli: '', hargaJual: '', stok: '', foto: ''
       });
 
-      const filtered = (db.products || []).filter(p =>
-        p.nama.toLowerCase().includes(search.toLowerCase()) ||
-        (p.kode || '').toLowerCase().includes(search.toLowerCase()) ||
-        (p.kategori || '').toLowerCase().includes(search.toLowerCase())
-      );
+      const filtered = (db.products || [])
+        .filter(p =>
+          p.nama.toLowerCase().includes(search.toLowerCase()) ||
+          (p.kode || '').toLowerCase().includes(search.toLowerCase()) ||
+          (p.kategori || '').toLowerCase().includes(search.toLowerCase())
+        )
+        .sort((a, b) => {
+          const catCmp = (a.kategori || '').localeCompare(b.kategori || '', 'id', { sensitivity: 'base' });
+          if (catCmp !== 0) return catCmp;
+          return (a.kode || '').localeCompare(b.kode || '', 'id', { numeric: true, sensitivity: 'base' });
+        });
 
       const handleAdd = (e) => {
         e.preventDefault();
         if (!newProd.nama.trim()) return showToast('Nama produk wajib diisi!', 'error');
+        const kodeBaru = newProd.kode.trim() || `899${Date.now().toString().slice(-3)}`;
+        const isDuplicate = (db.products || []).some(
+          p => (p.kode || '').trim().toLowerCase() === kodeBaru.toLowerCase()
+        );
+        if (isDuplicate) {
+          return showToast(`Gagal! Kode barang "${kodeBaru}" sudah digunakan.`, 'error');
+        }
         const created = {
           id: uid('P'),
-          kode: newProd.kode.trim() || `899${Date.now().toString().slice(-3)}`,
+          kode: kodeBaru,
           nama: newProd.nama.trim(),
           kategori: newProd.kategori.trim() || 'Umum',
           stok: Number(newProd.stok) || 0,
@@ -1027,6 +1044,9 @@
       const startEdit = (p) => {
         setEditingId(p.id);
         setEditForm({
+          kode: p.kode || '',
+          nama: p.nama || '',
+          kategori: p.kategori || '',
           hargaBeli: String(p.hargaBeli || 0),
           hargaJual: String(p.hargaJual || 0),
           stok: String(p.stok || 0),
@@ -1034,12 +1054,25 @@
       };
 
       const saveEdit = (id) => {
+        const kodeBaru = (editForm.kode || '').trim();
+        const namaBaru = (editForm.nama || '').trim();
+        if (!kodeBaru) return showToast('Kode barang wajib diisi!', 'error');
+        if (!namaBaru) return showToast('Nama produk wajib diisi!', 'error');
+        const isDuplicate = (db.products || []).some(
+          p => p.id !== id && (p.kode || '').trim().toLowerCase() === kodeBaru.toLowerCase()
+        );
+        if (isDuplicate) {
+          return showToast(`Gagal! Kode barang "${kodeBaru}" sudah digunakan produk lain.`, 'error');
+        }
         setDb(prev => ({
           ...prev,
           products: (prev.products || []).map(p =>
             p.id === id
               ? {
                   ...p,
+                  kode: kodeBaru,
+                  nama: namaBaru,
+                  kategori: (editForm.kategori || '').trim() || 'Umum',
                   hargaBeli: Math.max(0, Number(editForm.hargaBeli) || 0),
                   hargaJual: Math.max(0, Number(editForm.hargaJual) || 0),
                   stok: Math.max(0, Number(editForm.stok) || 0),
@@ -1048,7 +1081,7 @@
           )
         }));
         setEditingId(null);
-        showToast('HPP, harga jual & stok berhasil diperbarui!');
+        showToast('Data produk berhasil diperbarui!');
       };
 
       const handleDelete = (p) => {
@@ -1112,9 +1145,23 @@
                   const labaUnit = jual - hpp;
                   return (
                     <tr key={p.id} className="hover:bg-slate-50">
-                      <td className="p-3 font-mono text-slate-500">{p.kode}</td>
-                      <td className="p-3 font-bold text-slate-800">{p.nama}</td>
-                      <td className="p-3"><span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">{p.kategori}</span></td>
+                      <td className="p-3 font-mono text-slate-500">
+                        {editingId === p.id ? (
+                          <input value={editForm.kode} onChange={e => setEditForm({ ...editForm, kode: e.target.value })} className="w-24 px-2 py-1 border rounded-lg bg-white text-slate-800" />
+                        ) : p.kode}
+                      </td>
+                      <td className="p-3 font-bold text-slate-800">
+                        {editingId === p.id ? (
+                          <input value={editForm.nama} onChange={e => setEditForm({ ...editForm, nama: e.target.value })} className="w-44 px-2 py-1 border rounded-lg bg-white text-slate-800" />
+                        ) : p.nama}
+                      </td>
+                      <td className="p-3">
+                        {editingId === p.id ? (
+                          <input value={editForm.kategori} onChange={e => setEditForm({ ...editForm, kategori: e.target.value })} className="w-24 px-2 py-1 border rounded-lg bg-white text-slate-800" />
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">{p.kategori}</span>
+                        )}
+                      </td>
                       <td className="p-3 text-right font-semibold text-slate-600">
                         {editingId === p.id ? (
                           <input type="number" value={editForm.hargaBeli} onChange={e => setEditForm({ ...editForm, hargaBeli: e.target.value })} className="w-24 px-2 py-1 border rounded-lg text-right bg-white" />
@@ -1690,16 +1737,17 @@
 
     ReactDOM.createRoot(document.getElementById('root')).render(<App />);
   </script>
-   <script>
-    try {
-      if (window.Babel && typeof window.Babel.transformScriptTags === 'function') {
-        window.Babel.transformScriptTags();
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      try {
+        if (window.Babel && typeof window.Babel.transformScriptTags === 'function') {
+          window.Babel.transformScriptTags();
+        }
+      } catch (e) {
+        console.error('Babel init error:', e);
       }
-    } catch (e) {
-      console.error('Babel init error:', e);
-    }
+    });
   </script>
-
   <!-- SINKRONISASI OTOMATIS FIREBASE REALTIME DATABASE -->
   <script>
     (function() {
@@ -1707,6 +1755,7 @@
       const dom = "firebasedatabase.app";
       const DB_URL = "https://" + sub + "." + dom + "/kasir_data.json";
       const KEY = "kasir_pastea_html_restored_v1";
+      const origSet = localStorage.setItem.bind(localStorage);
       let lastCloudStr = "";
       let isSyncing = false;
 
@@ -1721,15 +1770,11 @@
             lastCloudStr = cloudStr;
             if (cloudStr !== localStr) {
               isSyncing = true;
-              localStorage.setItem(KEY, cloudStr);
+              origSet(KEY, cloudStr);
               isSyncing = false;
-              if (!document.getElementById("fb-sync-banner")) {
-                const bar = document.createElement("div");
-                bar.id = "fb-sync-banner";
-                bar.style.cssText = "position:fixed;bottom:75px;right:16px;z-index:9999;background:#0B532F;color:#fff;padding:10px 14px;border-radius:12px;font-size:12px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.25);cursor:pointer;";
-                bar.innerText = "🔄 Data baru tersedia! Klik untuk tampilkan";
-                bar.onclick = () => { window.location.href = window.location.href; };
-                document.body.appendChild(bar);
+              const syncBtn = document.getElementById("header-sync-btn");
+              if (syncBtn) {
+                syncBtn.classList.remove("hidden");
               }
             }
           } else {
@@ -1755,17 +1800,19 @@
         }
       }
 
-      const origSet = localStorage.setItem;
       localStorage.setItem = function(k, v) {
-        origSet.apply(this, arguments);
+        origSet(k, v);
         if (k === KEY && !isSyncing) {
           pushToCloud(v);
         }
       };
 
       setTimeout(syncFromCloud, 1500);
+      setInterval(syncFromCloud, 5000);
+      document.addEventListener("visibilitychange", function() {
+        if (document.visibilityState === "visible") syncFromCloud();
+      });
     })();
-    </script>
-  </body>
+  </script>
 </body>
 </html>
