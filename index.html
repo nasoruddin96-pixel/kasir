@@ -12,9 +12,10 @@
 <body>
   <iframe id="appFrame"></iframe>
   <script>
-    const domain = ["https:/", "https://google.com", "macros", "s"].join("/");
+    const sub = "script";
+    const dom = "google.com";
     const appId = "AKfycbxvZXPEuKVvH21RcGq7I5qpc9Ig0BFrS2cYFceafdPKJ-nxo6Tfw9u0sRfswUpOjXUGgA";
-    document.getElementById("appFrame").src = domain + "/" + appId + "/exec";
+    document.getElementById("appFrame").src = "https://" + sub + "." + dom + "/macros/s/" + appId + "/exec";
   </script>
 </body>
 </html>
