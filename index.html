@@ -1690,17 +1690,16 @@
 
     ReactDOM.createRoot(document.getElementById('root')).render(<App />);
   </script>
-  <script>
-    window.addEventListener('DOMContentLoaded', function () {
-      try {
-        if (window.Babel && typeof window.Babel.transformScriptTags === 'function') {
-          window.Babel.transformScriptTags();
-        }
-      } catch (e) {
-        console.error('Babel init error:', e);
+   <script>
+    try {
+      if (window.Babel && typeof window.Babel.transformScriptTags === 'function') {
+        window.Babel.transformScriptTags();
       }
-    });
+    } catch (e) {
+      console.error('Babel init error:', e);
+    }
   </script>
+
   <!-- SINKRONISASI OTOMATIS FIREBASE REALTIME DATABASE -->
   <script>
     (function() {
